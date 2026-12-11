@@ -16,4 +16,4 @@ python update.py --output-dir /tmp/winscp-manifests        # 最新版
 python update.py 6.7.2 --output-dir /tmp/winscp-manifests  # 指定版本
 ```
 
-使用翻译包前需安装 Scoop 的 `winscp`，并确保其版本与翻译包版本一致。
+Manifest 使用 `suggest` 推荐 `extras/winscp`，不会自动安装依赖。使用翻译包前需安装 Scoop 的 `winscp`，并确保其版本与翻译包版本一致；全局安装翻译包时也需全局安装 WinSCP。语言文件写入 WinSCP 持久化的 `Translations` 目录，升级 WinSCP 时保留。卸载时仅删除内容仍与本包一致的语言文件，保留后来修改或替换的文件。

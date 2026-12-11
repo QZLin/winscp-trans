@@ -20,8 +20,17 @@ class TranslationLinks(HTMLParser):
     def __init__(self):
         super().__init__()
         self.packages = {}
+        self.language_names = {}
+        self._language = None
+        self._in_name = False
+        self._name_parts = []
 
     def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self._language = dict(attrs).get("id")
+        elif tag == "b" and self._language:
+            self._in_name = True
+            self._name_parts = []
         if tag != "a":
             return
         href = dict(attrs).get("href", "")
@@ -34,6 +43,21 @@ class TranslationLinks(HTMLParser):
         if parsed.scheme == "https" and parsed.netloc == "winscp.net" and match:
             version, language = match.groups()
             self.packages[language] = (version, url)
+
+
+    def handle_data(self, data):
+        if self._in_name:
+            self._name_parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "b" and self._in_name:
+            name = " ".join("".join(self._name_parts).split())
+            if name:
+                self.language_names[self._language] = name
+            self._in_name = False
+        elif tag == "tr":
+            self._language = None
+            self._in_name = False
 
 
 def calculate_file_hash(file_path):
@@ -53,22 +77,44 @@ def download_file(url, local_filename):
     return local_filename
 
 
-def make_manifest(language, version, url, file_hash):
+def make_manifest(language, version, url, file_hash, language_name=None):
     return {
         "version": version,
-        "description": f"Install {language} translations of winscp",
+        "description": f"{language_name or language} translation for WinSCP",
         "homepage": "https://winscp.net/translations.php",
         "license": "GPL-3.0-or-later",
+        "suggest": {"WinSCP": "extras/winscp"},
         "url": url,
         "hash": file_hash,
-        "post_install": [
-            'if(Test-Path "$(appdir winscp)\\$version\\WinSCP.exe"){'
-            f'Copy-Item "$original_dir\\WinSCP.{language}" '
-            '"$(appdir winscp)\\$version\\"}else{Write-Error "Please install winscp first"}'
+        "pre_install": [
+            "$winscp_dir = currentdir 'winscp' $global",
+            "if (!(Test-Path -LiteralPath \"$winscp_dir\\WinSCP.exe\" -PathType Leaf)) {",
+            "    throw 'Please install WinSCP first: scoop install extras/winscp (use -g for a global installation).'",
+            "}",
+            "$winscp_manifest = Join-Path $winscp_dir 'scoop-manifest.json'",
+            "if (!(Test-Path -LiteralPath $winscp_manifest -PathType Leaf)) { $winscp_manifest = Join-Path $winscp_dir 'manifest.json' }",
+            "$winscp_version = (Get-Content -LiteralPath $winscp_manifest -Raw -ErrorAction Stop | ConvertFrom-Json).version",
+            "if ($winscp_version -ne $version) {",
+            "    throw \"WinSCP version $winscp_version does not match translation version $version.\"",
+            "}",
         ],
-        "post_uninstall": [
-            f'if(Test-Path "$(appdir winscp)\\$version\\WinSCP.{language}")'
-            f'{{Remove-Item "$(appdir winscp)\\$version\\WinSCP.{language}"}}'
+        "post_install": [
+            "$translations = Join-Path (currentdir 'winscp' $global) 'Translations'",
+            "New-Item -ItemType Directory -Path $translations -Force -ErrorAction Stop | Out-Null",
+            f"Copy-Item -LiteralPath \"$dir\\WinSCP.{language}\" -Destination $translations -Force -ErrorAction Stop",
+        ],
+        "pre_uninstall": [
+            f"$source = Join-Path $dir 'WinSCP.{language}'",
+            f"$target = Join-Path (persistdir 'winscp' $global) 'Translations\\WinSCP.{language}'",
+            "if ((Test-Path -LiteralPath $source -PathType Leaf) -and (Test-Path -LiteralPath $target -PathType Leaf)) {",
+            "    $source_hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256 -ErrorAction Stop).Hash",
+            "    $target_hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256 -ErrorAction Stop).Hash",
+            "    if ($source_hash -eq $target_hash) {",
+            "        Remove-Item -LiteralPath $target -Force -ErrorAction Stop",
+            "    } else {",
+            "        Write-Warning \"Keeping modified translation file: $target\"",
+            "    }",
+            "}",
         ],
     }
 
@@ -107,7 +153,7 @@ def generate_manifests(version=None, output_dir=Path(".")):
                 if package.testzip() is not None:
                     raise ValueError(f"Corrupt ZIP: {url}")
             manifests[language] = make_manifest(
-                language, version, url, calculate_file_hash(archive)
+                language, version, url, calculate_file_hash(archive), parser.language_names.get(language)
             )
 
     if not manifests:
