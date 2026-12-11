@@ -1,81 +1,124 @@
-import json
+import argparse
 import hashlib
+import json
+from pathlib import Path
+import re
+import tempfile
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
+from zipfile import BadZipFile, ZipFile
+
 import requests
-import sys
-import os
+
+TRANSLATIONS_PAGE = "https://winscp.net/eng/translations.php"
+DOWNLOAD_BASE = "https://winscp.net/translations/dll"
+VERSION_PATTERN = r"\d+\.\d+\.\d+(?:\.\d+)?"
+
+
+class TranslationLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.packages = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "a":
+            return
+        href = dict(attrs).get("href", "")
+        url = urljoin(TRANSLATIONS_PAGE, href)
+        parsed = urlparse(url)
+        match = re.fullmatch(
+            rf"/translations/dll/({VERSION_PATTERN})/([a-z0-9]+)\.zip",
+            parsed.path,
+        )
+        if parsed.scheme == "https" and parsed.netloc == "winscp.net" and match:
+            version, language = match.groups()
+            self.packages[language] = (version, url)
+
 
 def calculate_file_hash(file_path):
-    """计算文件的SHA256哈希值"""
     sha256 = hashlib.sha256()
-    with open(file_path, 'rb') as f:
-        while True:
-            data = f.read(65536)  # 读取64KB chunks
-            if not data:
-                break
-            sha256.update(data)
+    with open(file_path, "rb") as file:
+        for chunk in iter(lambda: file.read(65536), b""):
+            sha256.update(chunk)
     return sha256.hexdigest()
 
+
 def download_file(url, local_filename):
-    """下载文件并保存到本地"""
-    with requests.get(url, stream=True) as r:
-        r.raise_for_status()
-        with open(local_filename, 'wb') as f:
-            for chunk in r.iter_content(chunk_size=8192):
-                f.write(chunk)
+    with requests.get(url, stream=True, timeout=60) as response:
+        response.raise_for_status()
+        with open(local_filename, "wb") as file:
+            for chunk in response.iter_content(chunk_size=8192):
+                file.write(chunk)
     return local_filename
 
-def update_manifest(manifest_path, new_version, new_url, new_hash):
-    """更新manifest文件"""
-    with open(manifest_path, 'r', encoding='utf-8') as f:
-        manifest = json.load(f)
-    
-    manifest['version'] = new_version
-    manifest['url'] = new_url
-    manifest['hash'] = new_hash
-    
-    with open(manifest_path, 'w', encoding='utf-8') as f:
-        json.dump(manifest, f, indent=4, ensure_ascii=False)
+
+def make_manifest(language, version, url, file_hash):
+    return {
+        "version": version,
+        "description": f"Install {language} translations of winscp",
+        "homepage": "https://winscp.net/translations.php",
+        "license": "GPL-3.0-or-later",
+        "url": url,
+        "hash": file_hash,
+        "post_install": [
+            'if(Test-Path "$(appdir winscp)\\$version\\WinSCP.exe"){'
+            f'Copy-Item "$original_dir\\WinSCP.{language}" '
+            '"$(appdir winscp)\\$version\\"}else{Write-Error "Please install winscp first"}'
+        ],
+        "post_uninstall": [
+            f'if(Test-Path "$(appdir winscp)\\$version\\WinSCP.{language}")'
+            f'{{Remove-Item "$(appdir winscp)\\$version\\WinSCP.{language}"}}'
+        ],
+    }
+
+
+def generate_manifests(version=None, output_dir=Path(".")):
+    response = requests.get(TRANSLATIONS_PAGE, timeout=60)
+    response.raise_for_status()
+    parser = TranslationLinks()
+    parser.feed(response.text)
+    if not parser.packages:
+        raise ValueError("No translation download links found on the official page")
+
+    # Download and validate every package before modifying any manifest.
+    manifests = {}
+    with tempfile.TemporaryDirectory() as temp_dir:
+        for language, (published_version, url) in sorted(parser.packages.items()):
+            package_version = version or published_version
+            if version:
+                url = f"{DOWNLOAD_BASE}/{version}/{language}.zip"
+            archive = Path(temp_dir) / f"{language}.zip"
+            print(f"Downloading {language}: {url}", flush=True)
+            download_file(url, archive)
+            with ZipFile(archive) as package:
+                if f"winscp.{language}" not in {name.lower() for name in package.namelist()}:
+                    raise ValueError(f"Missing WinSCP.{language} in {url}")
+                if package.testzip() is not None:
+                    raise ValueError(f"Corrupt ZIP: {url}")
+            manifests[language] = make_manifest(
+                language, package_version, url, calculate_file_hash(archive)
+            )
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for language, manifest in manifests.items():
+        path = output_dir / f"winscp-{language}.json"
+        path.write_text(json.dumps(manifest, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"Generated {len(manifests)} manifests in {output_dir}")
+
 
 def main():
-    # 从stdin读取新版本号
-    if len(sys.argv) < 2:
-        print("Usage: python update_scoop_manifest.py <new_version>")
-        sys.exit(1)
-    
-    new_version = sys.argv[1]
-    manifest_path = 'winscp-chs.json'
-    
-    # 构建新的URL
-    base_url = "https://winscp.net/translations/dll"
-    new_url = f"{base_url}/{new_version}/chs.zip"
-    
-    # 临时文件路径
-    temp_zip = "chs_new.zip"
-    
+    parser = argparse.ArgumentParser(description="Generate Scoop manifests for all WinSCP translations")
+    parser.add_argument("version", nargs="?", help="WinSCP version (default: official download links)")
+    parser.add_argument("--output-dir", type=Path, default=Path("."))
+    args = parser.parse_args()
+    if args.version and not re.fullmatch(VERSION_PATTERN, args.version):
+        parser.error("version must have the form 6.7.2 or 6.7.2.1")
     try:
-        print(f"下载新版本文件: {new_url}")
-        download_file(new_url, temp_zip)
-        
-        print("计算文件哈希...")
-        new_hash = calculate_file_hash(temp_zip)
-        
-        print("更新manifest文件...")
-        update_manifest(manifest_path, new_version, new_url, new_hash)
-        
-        print("更新完成!")
-        print(f"新版本: {new_version}")
-        print(f"新哈希: {new_hash}")
-        
-    except requests.exceptions.RequestException as e:
-        print(f"下载文件失败: {e}")
-        sys.exit(1)
-    except Exception as e:
-        print(f"发生错误: {e}")
-        sys.exit(1)
-    finally:
-        # 清理临时文件
-        if os.path.exists(temp_zip):
-            os.remove(temp_zip)
+        generate_manifests(args.version, args.output_dir)
+    except (requests.RequestException, OSError, ValueError, BadZipFile) as error:
+        parser.exit(1, f"Failed to generate manifests: {error}\n")
+
 
 if __name__ == "__main__":
     main()
