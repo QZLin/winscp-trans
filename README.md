@@ -12,14 +12,17 @@ WinSCP 各语言翻译包的 Scoop manifest。
 
 这种方式减少重复下载的数据量，保留每个语言包的更新检查请求，避免仅按版本或缓存时间复用造成漏更新。本地可用 `--cache-dir` 指定缓存目录。
 
-推送修改 workflow、`update.py`、`requirements.txt` 或 `tests/` 时也会自动运行测试、生成最新版 manifests 并上传 artifact。Push 触发不会更新仓库；仅变更生成的 manifests 时不会触发，避免重复请求官网。
+推送或 PR 修改 `.github/`、`scripts/`、`pyproject.toml`、`uv.lock`、`.python-version` 或 `tests/` 时也会自动运行测试、生成最新版 manifests 并上传 artifact。Push 和 PR 触发不会更新仓库；仅变更生成的 manifests 时不会触发，避免重复请求官网。
 
 本地运行：
 
 ```sh
-python -m pip install -r requirements.txt
-python update.py --output-dir /tmp/winscp-manifests        # 最新版
-python update.py 6.7.2 --output-dir /tmp/winscp-manifests  # 指定版本
+uv sync --locked
+uv run --frozen python -m scripts.update --output-dir /tmp/winscp-manifests        # 最新版
+uv run --frozen python -m scripts.update 6.7.2 --output-dir /tmp/winscp-manifests  # 指定版本
+uv run --frozen python -m unittest discover -s tests -v
 ```
+
+依赖由 `pyproject.toml` 和 `uv.lock` 管理。Dependabot 每周检查 Python（pip/uv）和 GitHub Actions 依赖，更新 PR 通过上述 workflow 后自动 squash 合并；自动合并只处理本仓库 Dependabot 创建且测试提交与 PR 最新提交一致的 PR。
 
 Manifest 使用 `suggest` 推荐 `extras/winscp`，不会自动安装依赖。使用翻译包前需安装 Scoop 的 `winscp`，并确保其版本与翻译包版本一致；全局安装翻译包时也需全局安装 WinSCP。语言文件写入 WinSCP 持久化的 `Translations` 目录，升级 WinSCP 时保留。卸载时仅删除内容仍与本包一致的语言文件，保留后来修改或替换的文件。

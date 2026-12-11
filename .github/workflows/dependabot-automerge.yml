@@ -1,0 +1,49 @@
+name: Merge tested Dependabot updates
+
+on:
+  workflow_run:
+    workflows:
+      - Build WinSCP translation manifests
+    types:
+      - completed
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge Dependabot PR after successful tests
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+            const candidates = run.pull_requests.length
+              ? run.pull_requests
+              : (await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                  owner, repo, commit_sha: run.head_sha
+                })).data;
+            for (const candidate of candidates) {
+              const { data: pr } = await github.rest.pulls.get({
+                owner, repo, pull_number: candidate.number
+              });
+              if (pr.state !== 'open' || pr.draft ||
+                  pr.user.login !== 'dependabot[bot]' ||
+                  pr.head.repo?.full_name !== `${owner}/${repo}` ||
+                  !pr.head.ref.startsWith('dependabot/') ||
+                  pr.head.sha !== run.head_sha) {
+                core.info(`Skipping PR #${pr.number}: not a tested Dependabot update.`);
+                continue;
+              }
+              const { data: result } = await github.rest.pulls.merge({
+                owner, repo, pull_number: pr.number,
+                sha: run.head_sha, merge_method: 'squash'
+              });
+              if (!result.merged) {
+                core.setFailed(`PR #${pr.number} was not merged: ${result.message}`);
+              }
+            }

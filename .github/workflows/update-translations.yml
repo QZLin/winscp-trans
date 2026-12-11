@@ -2,11 +2,15 @@ name: Build WinSCP translation manifests
 
 on:
   push:
-    paths:
-      - '.github/workflows/update-translations.yml'
-      - 'update.py'
-      - 'requirements.txt'
+    paths: &build-paths
+      - '.github/**'
+      - 'scripts/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.python-version'
       - 'tests/**'
+  pull_request:
+    paths: *build-paths
   workflow_dispatch:
     inputs:
       version:
@@ -28,17 +32,16 @@ jobs:
       version: ${{ steps.generate.outputs.version }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
         with:
-          python-version: '3.12'
-          cache: pip
+          enable-cache: true
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: uv sync --locked
       - name: Test download cache
-        run: python -m unittest discover -s tests -v
+        run: uv run --frozen python -m unittest discover -s tests -v
       - name: Restore translation download cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/winscp
           key: winscp-downloads-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -50,12 +53,12 @@ jobs:
           WINSCP_VERSION: ${{ inputs.version }}
         run: |
           if [ -n "$WINSCP_VERSION" ]; then
-            python update.py "$WINSCP_VERSION" --output-dir manifests
+            uv run --frozen python -m scripts.update "$WINSCP_VERSION" --output-dir manifests
           else
-            python update.py --output-dir manifests
+            uv run --frozen python -m scripts.update --output-dir manifests
           fi
       - name: Upload manifests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: winscp-translations-${{ steps.generate.outputs.version }}
           path: manifests/*.json
@@ -72,10 +75,10 @@ jobs:
       group: update-translations-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: winscp-translations-${{ needs.build.outputs.version }}
           path: manifests

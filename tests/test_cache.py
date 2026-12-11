@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import requests
 
-from update import download_file
+from scripts.update import download_file
 
 
 def response(status=200, body=b"translation", headers=None):
@@ -32,7 +32,7 @@ class DownloadCacheTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.cache = self.root / "cache"
         self.destination = self.root / "download.zip"
-        self.get_patch = patch("update.requests.get")
+        self.get_patch = patch("scripts.update.requests.get")
         self.get = self.get_patch.start()
         self.addCleanup(self.get_patch.stop)
 
