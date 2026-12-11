@@ -44,7 +44,6 @@ class TranslationLinks(HTMLParser):
             version, language = match.groups()
             self.packages[language] = (version, url)
 
-
     def handle_data(self, data):
         if self._in_name:
             self._name_parts.append(data)
@@ -68,12 +67,60 @@ def calculate_file_hash(file_path):
     return sha256.hexdigest()
 
 
-def download_file(url, local_filename):
-    with requests.get(url, stream=True, timeout=60) as response:
+def download_file(url, local_filename, cache_dir=None):
+    headers = {"Cache-Control": "no-cache"}
+    cached_file = metadata_file = None
+    metadata = {}
+    if cache_dir is not None:
+        cache_dir = Path(cache_dir)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        key = hashlib.sha256(url.encode("utf-8")).hexdigest()
+        cached_file = cache_dir / f"{key}.zip"
+        metadata_file = cache_dir / f"{key}.json"
+        try:
+            metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
+            valid = (
+                isinstance(metadata, dict)
+                and metadata.get("url") == url
+                and cached_file.is_file()
+                and calculate_file_hash(cached_file) == metadata.get("sha256")
+            )
+            if not valid:
+                metadata = {}
+        except (OSError, ValueError):
+            metadata = {}
+        if metadata.get("etag"):
+            headers["If-None-Match"] = metadata["etag"]
+        elif metadata.get("last_modified"):
+            headers["If-Modified-Since"] = metadata["last_modified"]
+
+    with requests.get(url, stream=True, timeout=60, headers=headers) as response:
+        if response.status_code == 304:
+            if not metadata or not any(key in headers for key in ("If-None-Match", "If-Modified-Since")):
+                raise ValueError(f"Unexpected HTTP 304 without a validated cache: {url}")
+            Path(local_filename).write_bytes(cached_file.read_bytes())
+            print(f"Cache revalidated: {url}", flush=True)
+            return local_filename
         response.raise_for_status()
         with open(local_filename, "wb") as file:
             for chunk in response.iter_content(chunk_size=8192):
                 file.write(chunk)
+        if cached_file is not None:
+            metadata = {
+                "url": url,
+                "sha256": calculate_file_hash(local_filename),
+                "etag": response.headers.get("ETag"),
+                "last_modified": response.headers.get("Last-Modified"),
+            }
+            # Atomic replacements prevent interrupted writes from being reused.
+            with tempfile.NamedTemporaryFile(dir=cache_dir, delete=False) as file:
+                temp_body = Path(file.name)
+                file.write(Path(local_filename).read_bytes())
+            temp_body.replace(cached_file)
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=cache_dir, delete=False) as file:
+                temp_metadata = Path(file.name)
+                json.dump(metadata, file)
+            temp_metadata.replace(metadata_file)
     return local_filename
 
 
@@ -119,7 +166,7 @@ def make_manifest(language, version, url, file_hash, language_name=None):
     }
 
 
-def generate_manifests(version=None, output_dir=Path(".")):
+def generate_manifests(version=None, output_dir=Path("."), cache_dir=None):
     response = requests.get(TRANSLATIONS_PAGE, timeout=60)
     response.raise_for_status()
     parser = TranslationLinks()
@@ -140,7 +187,7 @@ def generate_manifests(version=None, output_dir=Path(".")):
             archive = Path(temp_dir) / f"{language}.zip"
             print(f"Downloading {language}: {url}", flush=True)
             try:
-                download_file(url, archive)
+                download_file(url, archive, cache_dir)
             except requests.HTTPError as error:
                 if error.response is not None and error.response.status_code in (404, 410):
                     print(f"::warning::Missing translation package for {language} ({version}): {url}", flush=True)
@@ -172,11 +219,12 @@ def main():
     parser = argparse.ArgumentParser(description="Generate Scoop manifests for all WinSCP translations")
     parser.add_argument("version", nargs="?", help="WinSCP version (default: latest version on the official translation page)")
     parser.add_argument("--output-dir", type=Path, default=Path("."))
+    parser.add_argument("--cache-dir", type=Path, default=Path(".cache/winscp"), help="Conditional HTTP download cache directory")
     args = parser.parse_args()
     if args.version and not re.fullmatch(VERSION_PATTERN, args.version):
         parser.error("version must have the form 6.7.2 or 6.7.2.1")
     try:
-        version = generate_manifests(args.version, args.output_dir)
+        version = generate_manifests(args.version, args.output_dir, args.cache_dir)
         if output_path := os.environ.get("GITHUB_OUTPUT"):
             with open(output_path, "a", encoding="utf-8") as output:
                 output.write(f"version={version}\n")
