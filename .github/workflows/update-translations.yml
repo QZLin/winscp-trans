@@ -7,12 +7,19 @@ on:
         description: 'WinSCP version (leave empty for the latest version)'
         required: false
         type: string
+      update_repo:
+        description: 'Commit generated manifests to the selected branch'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
+    outputs:
+      version: ${{ steps.generate.outputs.version }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,3 +46,35 @@ jobs:
           path: manifests/*.json
           if-no-files-found: error
           retention-days: 30
+
+  update-repo:
+    if: ${{ inputs.update_repo }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: update-translations-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: winscp-translations-${{ needs.build.outputs.version }}
+          path: manifests
+      - name: Commit manifests
+        env:
+          WINSCP_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cp manifests/winscp-*.json .
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- 'winscp-*.json'
+          if git diff --cached --quiet; then
+            echo 'Manifests are already up to date.'
+            exit 0
+          fi
+          git commit -m "Update WinSCP translation manifests to $WINSCP_VERSION"
+          git push origin "HEAD:$GITHUB_REF_NAME"

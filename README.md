@@ -4,7 +4,7 @@ WinSCP 各语言翻译包的 Scoop manifest。
 
 在 GitHub 的 **Actions → Build WinSCP translation manifests → Run workflow** 中手动运行，`version` 留空时自动获取官网翻译页的最新版本，也可填写指定版本（例如 `6.7.2`）。Workflow 自动发现官网提供下载的所有语言，下载对应版本的 ZIP、校验内容并计算 SHA256，然后生成 `winscp-<语言代码>.json`。
 
-运行成功后，在该次运行的 **Artifacts** 中下载 `winscp-translations-<版本>`，其中包含所有生成的 manifests，保留 30 天。Workflow 只生成并上传 artifact，不修改或提交仓库中的 manifests。
+运行成功后，在该次运行的 **Artifacts** 中下载 `winscp-translations-<版本>`，其中包含所有生成的 manifests，保留 30 天。`update_repo` 默认关闭，仅生成并上传 artifact；开启后将生成的 manifests 创建或更新到仓库根目录，有变化时自动提交到所选分支。缺少的语言会保留仓库中的原文件。更新模式需要仓库和分支规则允许 `GITHUB_TOKEN` 推送提交。
 
 指定版本使用官网当前可下载语言列表；缺少翻译包（HTTP 404/410 或 ZIP 内缺少对应语言文件）时仅发出警告并跳过该语言，继续生成并上传其余 manifests。网络故障、ZIP 损坏或所有语言包均不可用时运行失败。
 
