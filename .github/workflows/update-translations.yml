@@ -1,6 +1,12 @@
 name: Build WinSCP translation manifests
 
 on:
+  push:
+    paths:
+      - '.github/workflows/update-translations.yml'
+      - 'update.py'
+      - 'requirements.txt'
+      - 'tests/**'
   workflow_dispatch:
     inputs:
       version:
@@ -57,7 +63,7 @@ jobs:
           retention-days: 30
 
   update-repo:
-    if: ${{ inputs.update_repo }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.update_repo }}
     needs: build
     runs-on: ubuntu-latest
     permissions:

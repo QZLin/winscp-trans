@@ -12,6 +12,8 @@ WinSCP 各语言翻译包的 Scoop manifest。
 
 这种方式减少重复下载的数据量，保留每个语言包的更新检查请求，避免仅按版本或缓存时间复用造成漏更新。本地可用 `--cache-dir` 指定缓存目录。
 
+推送修改 workflow、`update.py`、`requirements.txt` 或 `tests/` 时也会自动运行测试、生成最新版 manifests 并上传 artifact。Push 触发不会更新仓库；仅变更生成的 manifests 时不会触发，避免重复请求官网。
+
 本地运行：
 
 ```sh
