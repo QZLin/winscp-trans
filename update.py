@@ -93,15 +93,25 @@ def generate_manifests(version=None, output_dir=Path(".")):
             url = f"{DOWNLOAD_BASE}/{version}/{language}.zip"
             archive = Path(temp_dir) / f"{language}.zip"
             print(f"Downloading {language}: {url}", flush=True)
-            download_file(url, archive)
+            try:
+                download_file(url, archive)
+            except requests.HTTPError as error:
+                if error.response is not None and error.response.status_code in (404, 410):
+                    print(f"::warning::Missing translation package for {language} ({version}): {url}", flush=True)
+                    continue
+                raise
             with ZipFile(archive) as package:
                 if f"winscp.{language}" not in {name.lower() for name in package.namelist()}:
-                    raise ValueError(f"Missing WinSCP.{language} in {url}")
+                    print(f"::warning::Missing WinSCP.{language} in {url}; skipping translation", flush=True)
+                    continue
                 if package.testzip() is not None:
                     raise ValueError(f"Corrupt ZIP: {url}")
             manifests[language] = make_manifest(
                 language, version, url, calculate_file_hash(archive)
             )
+
+    if not manifests:
+        raise ValueError(f"No translation packages available for {version}")
 
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)

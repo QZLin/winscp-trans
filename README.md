@@ -6,7 +6,7 @@ WinSCP 各语言翻译包的 Scoop manifest。
 
 运行成功后，在该次运行的 **Artifacts** 中下载 `winscp-translations-<版本>`，其中包含所有生成的 manifests，保留 30 天。Workflow 只生成并上传 artifact，不修改或提交仓库中的 manifests。
 
-指定版本使用官网当前可下载语言列表；若该版本缺少任一翻译包，运行会失败，不会上传部分结果。
+指定版本使用官网当前可下载语言列表；缺少翻译包（HTTP 404/410 或 ZIP 内缺少对应语言文件）时仅发出警告并跳过该语言，继续生成并上传其余 manifests。网络故障、ZIP 损坏或所有语言包均不可用时运行失败。
 
 本地运行：
 
