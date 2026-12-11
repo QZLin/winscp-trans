@@ -1,0 +1,14 @@
+{
+    "version": "6.7.2",
+    "description": "Install ka translations of winscp",
+    "homepage": "https://winscp.net/translations.php",
+    "license": "GPL-3.0-or-later",
+    "url": "https://winscp.net/translations/dll/6.7.2/ka.zip",
+    "hash": "690070fb818f186859342301216071efe22ad50eb64a887131300fd56737c3e4",
+    "post_install": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.exe\"){Copy-Item \"$original_dir\\WinSCP.ka\" \"$(appdir winscp)\\$version\\\"}else{Write-Error \"Please install winscp first\"}"
+    ],
+    "post_uninstall": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.ka\"){Remove-Item \"$(appdir winscp)\\$version\\WinSCP.ka\"}"
+    ]
+}

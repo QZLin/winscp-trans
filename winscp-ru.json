@@ -1,0 +1,14 @@
+{
+    "version": "6.7.2",
+    "description": "Install ru translations of winscp",
+    "homepage": "https://winscp.net/translations.php",
+    "license": "GPL-3.0-or-later",
+    "url": "https://winscp.net/translations/dll/6.7.2/ru.zip",
+    "hash": "8b17e64911e08ad5ad9df96a199f072298da5a1d6f2e4e75b3b42a02cf517ef0",
+    "post_install": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.exe\"){Copy-Item \"$original_dir\\WinSCP.ru\" \"$(appdir winscp)\\$version\\\"}else{Write-Error \"Please install winscp first\"}"
+    ],
+    "post_uninstall": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.ru\"){Remove-Item \"$(appdir winscp)\\$version\\WinSCP.ru\"}"
+    ]
+}

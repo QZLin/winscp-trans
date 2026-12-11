@@ -1,0 +1,14 @@
+{
+    "version": "6.7.2",
+    "description": "Install uk translations of winscp",
+    "homepage": "https://winscp.net/translations.php",
+    "license": "GPL-3.0-or-later",
+    "url": "https://winscp.net/translations/dll/6.7.2/uk.zip",
+    "hash": "e6ed3d7e5fed5e72db5ee344154f4e508de533aedf65d1e1ee148c48776e2e15",
+    "post_install": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.exe\"){Copy-Item \"$original_dir\\WinSCP.uk\" \"$(appdir winscp)\\$version\\\"}else{Write-Error \"Please install winscp first\"}"
+    ],
+    "post_uninstall": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.uk\"){Remove-Item \"$(appdir winscp)\\$version\\WinSCP.uk\"}"
+    ]
+}

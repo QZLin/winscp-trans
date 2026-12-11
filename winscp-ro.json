@@ -1,0 +1,14 @@
+{
+    "version": "6.7.2",
+    "description": "Install ro translations of winscp",
+    "homepage": "https://winscp.net/translations.php",
+    "license": "GPL-3.0-or-later",
+    "url": "https://winscp.net/translations/dll/6.7.2/ro.zip",
+    "hash": "4cc9277c5933330ef5563ce21963d51eb78e878b8e61cca3fbb95d4975743fed",
+    "post_install": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.exe\"){Copy-Item \"$original_dir\\WinSCP.ro\" \"$(appdir winscp)\\$version\\\"}else{Write-Error \"Please install winscp first\"}"
+    ],
+    "post_uninstall": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.ro\"){Remove-Item \"$(appdir winscp)\\$version\\WinSCP.ro\"}"
+    ]
+}

@@ -1,0 +1,14 @@
+{
+    "version": "6.7.2",
+    "description": "Install he translations of winscp",
+    "homepage": "https://winscp.net/translations.php",
+    "license": "GPL-3.0-or-later",
+    "url": "https://winscp.net/translations/dll/6.7.2/he.zip",
+    "hash": "55a3bfd55cc77ebc5ab7055366bd53d5d7dc6272d7cc295c46b7b61ff8aef2b7",
+    "post_install": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.exe\"){Copy-Item \"$original_dir\\WinSCP.he\" \"$(appdir winscp)\\$version\\\"}else{Write-Error \"Please install winscp first\"}"
+    ],
+    "post_uninstall": [
+        "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.he\"){Remove-Item \"$(appdir winscp)\\$version\\WinSCP.he\"}"
+    ]
+}

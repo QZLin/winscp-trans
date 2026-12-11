@@ -1,10 +1,10 @@
 {
-    "version": "6.5.7",
+    "version": "6.7.2",
     "description": "Install chs translations of winscp",
     "homepage": "https://winscp.net/translations.php",
     "license": "GPL-3.0-or-later",
-    "url": "https://winscp.net/translations/dll/6.5.7/chs.zip",
-    "hash": "1100748221e570b11dc1e22425861ed05e8868afb28d28944923efda69bdaa0b",
+    "url": "https://winscp.net/translations/dll/6.7.2/chs.zip",
+    "hash": "913b154b686e7ca12add985061e508ba3561d6fc48858dd9d6911c41c465d600",
     "post_install": [
         "if(Test-Path \"$(appdir winscp)\\$version\\WinSCP.exe\"){Copy-Item \"$original_dir\\WinSCP.chs\" \"$(appdir winscp)\\$version\\\"}else{Write-Error \"Please install winscp first\"}"
     ],
