@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -80,13 +81,16 @@ def generate_manifests(version=None, output_dir=Path(".")):
     if not parser.packages:
         raise ValueError("No translation download links found on the official page")
 
+    version = version or max(
+        (published_version for published_version, _ in parser.packages.values()),
+        key=lambda value: tuple(int(part) for part in value.split(".")),
+    )
+
     # Download and validate every package before modifying any manifest.
     manifests = {}
     with tempfile.TemporaryDirectory() as temp_dir:
-        for language, (published_version, url) in sorted(parser.packages.items()):
-            package_version = version or published_version
-            if version:
-                url = f"{DOWNLOAD_BASE}/{version}/{language}.zip"
+        for language in sorted(parser.packages):
+            url = f"{DOWNLOAD_BASE}/{version}/{language}.zip"
             archive = Path(temp_dir) / f"{language}.zip"
             print(f"Downloading {language}: {url}", flush=True)
             download_file(url, archive)
@@ -96,7 +100,7 @@ def generate_manifests(version=None, output_dir=Path(".")):
                 if package.testzip() is not None:
                     raise ValueError(f"Corrupt ZIP: {url}")
             manifests[language] = make_manifest(
-                language, package_version, url, calculate_file_hash(archive)
+                language, version, url, calculate_file_hash(archive)
             )
 
     output_dir = Path(output_dir)
@@ -104,18 +108,22 @@ def generate_manifests(version=None, output_dir=Path(".")):
     for language, manifest in manifests.items():
         path = output_dir / f"winscp-{language}.json"
         path.write_text(json.dumps(manifest, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Generated {len(manifests)} manifests in {output_dir}")
+    print(f"Generated {len(manifests)} manifests for {version} in {output_dir}")
+    return version
 
 
 def main():
     parser = argparse.ArgumentParser(description="Generate Scoop manifests for all WinSCP translations")
-    parser.add_argument("version", nargs="?", help="WinSCP version (default: official download links)")
+    parser.add_argument("version", nargs="?", help="WinSCP version (default: latest version on the official translation page)")
     parser.add_argument("--output-dir", type=Path, default=Path("."))
     args = parser.parse_args()
     if args.version and not re.fullmatch(VERSION_PATTERN, args.version):
         parser.error("version must have the form 6.7.2 or 6.7.2.1")
     try:
-        generate_manifests(args.version, args.output_dir)
+        version = generate_manifests(args.version, args.output_dir)
+        if output_path := os.environ.get("GITHUB_OUTPUT"):
+            with open(output_path, "a", encoding="utf-8") as output:
+                output.write(f"version={version}\n")
     except (requests.RequestException, OSError, ValueError, BadZipFile) as error:
         parser.exit(1, f"Failed to generate manifests: {error}\n")
 

@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'WinSCP version, for example 6.7.2'
-        required: true
+        description: 'WinSCP version (leave empty for the latest version)'
+        required: false
         type: string
 
 permissions:
@@ -23,15 +23,19 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - name: Generate manifests
+        id: generate
         env:
           WINSCP_VERSION: ${{ inputs.version }}
         run: |
-          test -n "$WINSCP_VERSION"
-          python update.py "$WINSCP_VERSION" --output-dir manifests
+          if [ -n "$WINSCP_VERSION" ]; then
+            python update.py "$WINSCP_VERSION" --output-dir manifests
+          else
+            python update.py --output-dir manifests
+          fi
       - name: Upload manifests
         uses: actions/upload-artifact@v4
         with:
-          name: winscp-translations-${{ inputs.version }}
+          name: winscp-translations-${{ steps.generate.outputs.version }}
           path: manifests/*.json
           if-no-files-found: error
           retention-days: 30
